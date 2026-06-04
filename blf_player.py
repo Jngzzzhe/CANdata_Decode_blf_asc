@@ -68,7 +68,20 @@ def list_default_blfs(root: str | Path) -> list[Path]:
     log_dir = Path(root) / "Log"
     if not log_dir.exists():
         return []
-    return sorted(log_dir.glob("*.blf"))
+    return sorted(path for path in log_dir.iterdir() if path.is_file() and path.suffix.lower() in {".blf", ".asc"})
+
+
+def list_default_logs(root: str | Path) -> list[Path]:
+    return list_default_blfs(root)
+
+
+def load_log_signals(
+    log_path: str | Path,
+    decoder: MultiDbcDecoder,
+    channel_filter_key: str | None = None,
+    progress_callback: ProgressCallback | None = None,
+) -> tuple[SignalStore, DecodeStats]:
+    return load_blf_signals(log_path, decoder, channel_filter_key, progress_callback)
 
 
 def scan_blf_channels(blf_path: str | Path, progress_callback: ProgressCallback | None = None) -> list[ChannelInfo]:
@@ -88,3 +101,7 @@ def scan_blf_channels(blf_path: str | Path, progress_callback: ProgressCallback 
         ChannelInfo(key=key, label=labels[key], frames=counts[key])
         for key in sorted(counts, key=lambda item: labels[item])
     ]
+
+
+def scan_log_channels(log_path: str | Path, progress_callback: ProgressCallback | None = None) -> list[ChannelInfo]:
+    return scan_blf_channels(log_path, progress_callback)

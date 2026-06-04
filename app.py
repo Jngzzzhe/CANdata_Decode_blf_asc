@@ -14,8 +14,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -24,11 +22,13 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStatusBar,
     QToolBar,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from blf_player import ChannelInfo, list_default_blfs, load_blf_signals, scan_blf_channels
+from blf_player import ChannelInfo, list_default_logs, load_log_signals, scan_log_channels
 from can_decoder import MultiDbcDecoder, discover_default_dbcs
 from signal_store import DecodeStats, SignalInfo, SignalSeries, SignalStore
 
@@ -61,7 +61,7 @@ class LoadWorker(QObject):
             def on_progress(_count: int, message: str) -> None:
                 self.progress.emit(message)
 
-            store, stats = load_blf_signals(
+            store, stats = load_log_signals(
                 self.blf_path,
                 decoder,
                 channel_filter_key=self.channel_filter_key,
@@ -75,7 +75,7 @@ class LoadWorker(QObject):
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("BLF DBC Signal Viewer")
+        self.setWindowTitle("CAN Log DBC Signal Viewer")
         self.resize(1420, 900)
 
         self.blf_path: Path | None = None
@@ -113,7 +113,7 @@ class MainWindow(QMainWindow):
         toolbar.setMovable(False)
         self.addToolBar(toolbar)
 
-        self.open_blf_button = QPushButton("Open BLF")
+        self.open_blf_button = QPushButton("Open Log")
         self.open_blf_button.clicked.connect(self.open_blf)
         toolbar.addWidget(self.open_blf_button)
 
@@ -139,7 +139,7 @@ class MainWindow(QMainWindow):
         main_layout = QVBoxLayout(central)
 
         top_row = QHBoxLayout()
-        top_row.addWidget(QLabel("BLF"))
+        top_row.addWidget(QLabel("Log"))
         self.blf_combo = QComboBox()
         self.blf_combo.currentIndexChanged.connect(self._on_blf_combo_changed)
         top_row.addWidget(self.blf_combo, 2)
@@ -161,7 +161,8 @@ class MainWindow(QMainWindow):
         self.search_box.setPlaceholderText("Search signal, message, DBC, channel, unit...")
         self.search_box.textChanged.connect(self.refresh_signal_list)
         left_layout.addWidget(self.search_box)
-        self.signal_list = QListWidget()
+        self.signal_list = QTreeWidget()
+        self.signal_list.setHeaderLabels(["Channel / Signal"])
         self.signal_list.itemChanged.connect(self.on_signal_item_changed)
         left_layout.addWidget(self.signal_list, 1)
         splitter.addWidget(left_panel)
@@ -249,7 +250,7 @@ class MainWindow(QMainWindow):
         self.replot_selected()
 
     def _load_defaults(self) -> None:
-        blfs = list_default_blfs(ROOT)
+        blfs = list_default_logs(ROOT)
         self.blf_combo.clear()
         for path in blfs:
             self.blf_combo.addItem(path.name, str(path))
@@ -258,7 +259,7 @@ class MainWindow(QMainWindow):
             self.scan_channels()
         else:
             self.populate_channel_combo([])
-            self.statusBar().showMessage("No BLF files found in Log/")
+            self.statusBar().showMessage("No BLF/ASC files found in Log/")
         self.update_dbc_label()
 
     def _on_blf_combo_changed(self, index: int) -> None:
@@ -270,7 +271,12 @@ class MainWindow(QMainWindow):
         self.update_dbc_label()
 
     def open_blf(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Open BLF", str(ROOT / "Log"), "BLF files (*.blf *.BLF)")
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Open CAN Log",
+            str(ROOT / "Log"),
+            "CAN log files (*.blf *.BLF *.asc *.ASC);;BLF files (*.blf *.BLF);;ASC files (*.asc *.ASC)",
+        )
         if not path:
             return
         path_obj = Path(path)
@@ -281,11 +287,11 @@ class MainWindow(QMainWindow):
 
     def scan_channels(self) -> None:
         if self.blf_path is None:
-            QMessageBox.warning(self, "Missing BLF", "Select a BLF file first.")
+            QMessageBox.warning(self, "Missing Log", "Select a BLF or ASC file first.")
             return
         try:
-            self.statusBar().showMessage("Scanning BLF channels...")
-            self.channels = scan_blf_channels(self.blf_path)
+            self.statusBar().showMessage("Scanning log channels...")
+            self.channels = scan_log_channels(self.blf_path)
         except Exception as exc:
             QMessageBox.critical(self, "Scan failed", str(exc))
             return
@@ -377,7 +383,7 @@ class MainWindow(QMainWindow):
 
     def load_selected_blf(self) -> None:
         if self.blf_path is None:
-            QMessageBox.warning(self, "Missing BLF", "Select a BLF file first.")
+            QMessageBox.warning(self, "Missing Log", "Select a BLF or ASC file first.")
             return
         dbc_paths = self.current_dbcs()
         if not dbc_paths:
@@ -425,7 +431,7 @@ class MainWindow(QMainWindow):
                 "No signals were decoded for the selected mode and DBC configuration.\n\n"
                 f"Mode: {self.current_channel_label()}\n"
                 f"DBC: {', '.join(path.name for path in self.current_dbcs()) or 'none'}\n"
-                f"BLF frames: {stats.raw_frames:,}\n"
+                f"Log frames: {stats.raw_frames:,}\n"
                 f"Frames sent to decoder: {stats.selected_channel_frames:,}\n"
                 f"Decoded frames: {stats.decoded_frames:,}\n"
                 f"Decoded values: {stats.decoded_values:,}\n\n"
@@ -433,7 +439,7 @@ class MainWindow(QMainWindow):
             )
 
         self.statusBar().showMessage(
-            f"mode={self.current_channel_label()}; BLF frames={stats.raw_frames:,}; "
+            f"mode={self.current_channel_label()}; log frames={stats.raw_frames:,}; "
             f"decoder frames={stats.selected_channel_frames:,}; decoded frames={stats.decoded_frames:,}; "
             f"values={stats.decoded_values:,}"
         )
@@ -510,21 +516,49 @@ class MainWindow(QMainWindow):
             return
 
         query = self.search_box.text().strip().lower()
-        show_channel = self.current_channel_key() == ALL_CHANNELS
+        groups: dict[str, list[tuple[SignalInfo, int]]] = {}
         for info in self.store.signals:
             series = self.store.get(info.key)
             sample_count = len(series.times) if series else 0
             if sample_count == 0:
                 continue
-            display_name = self.display_name_for_series(series.info, show_channel)
-            haystack = f"{display_name} 0x{info.frame_id:X}".lower()
+            display_name = info.display_name
+            haystack = f"{info.channel} {display_name} 0x{info.frame_id:X}".lower()
             if query and query not in haystack:
                 continue
-            item = QListWidgetItem(f"{display_name}  samples={sample_count}")
-            item.setData(Qt.UserRole, info.key)
-            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            item.setCheckState(Qt.Checked if info.key in self.selected_keys else Qt.Unchecked)
-            self.signal_list.addItem(item)
+            groups.setdefault(info.channel, []).append((info, sample_count))
+
+        for channel in sorted(groups):
+            entries = sorted(groups[channel], key=lambda item: item[0].display_name.lower())
+            parent = QTreeWidgetItem([f"{channel} ({len(entries)} signals)"])
+            parent.setData(0, Qt.UserRole, ("channel", None))
+            parent.setFlags(
+                Qt.ItemIsEnabled
+                | Qt.ItemIsSelectable
+                | Qt.ItemIsUserCheckable
+            )
+
+            checked_count = 0
+            for info, sample_count in entries:
+                child = QTreeWidgetItem([f"{info.display_name}  samples={sample_count}"])
+                child.setData(0, Qt.UserRole, ("signal", info.key))
+                child.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable)
+                state = Qt.Checked if info.key in self.selected_keys else Qt.Unchecked
+                child.setCheckState(0, state)
+                if state == Qt.Checked:
+                    checked_count += 1
+                parent.addChild(child)
+
+            if checked_count == len(entries):
+                parent.setCheckState(0, Qt.Checked)
+            elif checked_count:
+                parent.setCheckState(0, Qt.PartiallyChecked)
+            else:
+                parent.setCheckState(0, Qt.Unchecked)
+            self.signal_list.addTopLevelItem(parent)
+            parent.setExpanded(True)
+
+        self.signal_list.resizeColumnToContents(0)
 
         self.signal_list.blockSignals(False)
 
@@ -533,18 +567,62 @@ class MainWindow(QMainWindow):
             show_channel = self.current_channel_key() == ALL_CHANNELS
         return f"{info.channel} / {info.display_name}" if show_channel else info.display_name
 
-    def on_signal_item_changed(self, item: QListWidgetItem) -> None:
-        key = item.data(Qt.UserRole)
-        if item.checkState() == Qt.Checked:
+    def on_signal_item_changed(self, item: QTreeWidgetItem, column: int) -> None:
+        if column != 0:
+            return
+        item_data = item.data(0, Qt.UserRole)
+        item_type, key = item_data if isinstance(item_data, tuple) else (None, None)
+        if item_type == "channel":
+            self.set_channel_children_checked(item, item.checkState(0) == Qt.Checked)
+        elif item_type == "signal":
+            self.set_signal_checked(key, item.checkState(0) == Qt.Checked)
+            self.refresh_parent_check_state(item.parent())
+        self.replot_selected()
+        self.refresh_anchor_combos()
+        self.update_anchor_buttons()
+
+    def set_channel_children_checked(self, parent: QTreeWidgetItem, checked: bool) -> None:
+        self.signal_list.blockSignals(True)
+        try:
+            for index in range(parent.childCount()):
+                child = parent.child(index)
+                child_data = child.data(0, Qt.UserRole)
+                _item_type, key = child_data if isinstance(child_data, tuple) else (None, None)
+                child.setCheckState(0, Qt.Checked if checked else Qt.Unchecked)
+                self.set_signal_checked(key, checked)
+            parent.setCheckState(0, Qt.Checked if checked else Qt.Unchecked)
+        finally:
+            self.signal_list.blockSignals(False)
+
+    def set_signal_checked(self, key: str | None, checked: bool) -> None:
+        if not key:
+            return
+        if checked:
             self.selected_keys.add(key)
         else:
             self.selected_keys.discard(key)
             for name in ("A", "B"):
                 if self.anchor_key(name) == key:
                     self.anchor_positions[name] = None
-        self.replot_selected()
-        self.refresh_anchor_combos()
-        self.update_anchor_buttons()
+
+    def refresh_parent_check_state(self, parent: QTreeWidgetItem | None) -> None:
+        if parent is None:
+            return
+        checked_count = 0
+        for index in range(parent.childCount()):
+            if parent.child(index).checkState(0) == Qt.Checked:
+                checked_count += 1
+        if checked_count == parent.childCount():
+            state = Qt.Checked
+        elif checked_count:
+            state = Qt.PartiallyChecked
+        else:
+            state = Qt.Unchecked
+        self.signal_list.blockSignals(True)
+        try:
+            parent.setCheckState(0, state)
+        finally:
+            self.signal_list.blockSignals(False)
 
     def refresh_anchor_combos(self) -> None:
         if not hasattr(self, "anchor_a_combo"):
@@ -852,7 +930,7 @@ class MainWindow(QMainWindow):
             return
         keys_with_data = [key for key in keys if self.store.has_data(key)]
         if not keys_with_data:
-            QMessageBox.information(self, "No data", "Selected signals have no decoded samples in this BLF.")
+            QMessageBox.information(self, "No data", "Selected signals have no decoded samples in this log.")
             return
         path, _ = QFileDialog.getSaveFileName(self, "Export CSV", str(ROOT / "signals.csv"), "CSV files (*.csv)")
         if not path:

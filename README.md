@@ -1,13 +1,13 @@
-# BLF DBC Signal Viewer
+# CAN Log DBC Signal Viewer
 
-Local desktop viewer for BLF logs decoded with DBC files. It is designed as a lightweight CANoe Graphic-style offline replay tool.
+Local desktop viewer for BLF and ASC logs decoded with DBC files. It is designed as a lightweight CANoe Graphic-style offline replay tool.
 
 ## What it does
 
-- Loads BLF files from `Log/`.
+- Loads BLF and ASC files from `Log/`.
 - Scans BLF channels and lets each channel use its own DBC configuration.
 - Decodes frames with `python-can` and `cantools`.
-- Shows all DBC signals in a searchable list.
+- Shows decoded signals in a searchable tree grouped by channel.
 - Plots selected signals with zoom, pan, legend, playback, seek, and speed controls.
 - Shows curves as points plus lines, points only, or lines only.
 - Adds CANoe Graphic-style A/B vertical cursors that can snap to different signal samples and show decoded value, raw value, frame hex, sample index, and delta time/value.
@@ -48,23 +48,29 @@ or:
 .\.venv\Scripts\python.exe smoke_test.py
 ```
 
-The smoke test decodes the first BLF in `Log/` with all DBC files in `DBC/` and prints frame counts plus sample counts for common AEB-related signals.
+The smoke test decodes the first BLF or ASC file in `Log/` with all DBC files in `DBC/` and prints frame counts plus sample counts for common AEB-related signals.
 
-## BLF/DBC diagnosis
+## Log/DBC diagnosis
 
-If Decode shows zero signals, compare BLF frame IDs with DBC message IDs:
+If Decode shows zero signals, compare BLF/ASC frame IDs with DBC message IDs:
 
 ```powershell
 .\.venv\Scripts\python.exe diagnose_blf_dbc.py --limit 30
 ```
 
+You can also pass a specific file:
+
+```powershell
+.\.venv\Scripts\python.exe diagnose_blf_dbc.py --log .\Log\your_file.asc --limit 30
+```
+
 ## GUI workflow
 
-1. Select or open a BLF file.
+1. Select or open a BLF or ASC file.
 2. Click `Scan Channels`.
 3. Select one channel from the `Channel` dropdown.
 4. Click `Load DBC` to bind DBC files to that channel.
 5. Click `Decode`.
-6. Select signals and plot them.
+6. Expand channel groups and select signals to plot them.
 7. Use `Y Mode` to switch between `Shared Axis` and `Stacked Axes`.
 8. Choose `A Signal` and `B Signal`, click `Set A` / `Set B`, then click or drag on the plot to snap each cursor to its configured signal.
