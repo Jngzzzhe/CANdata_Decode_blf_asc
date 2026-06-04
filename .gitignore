@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local CAN data and proprietary database files
+Log/*
+DBC/*
+!Log/.gitkeep
+!DBC/.gitkeep
+
+# Generated exports and caches
+signals.csv
+*.csv
+*.png
+*.html
+.pytest_cache/
+.mypy_cache/
+
+# Editor and OS noise
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

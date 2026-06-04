@@ -1,0 +1,5 @@
+python-can>=4.4
+cantools>=39.4
+PySide6-Essentials>=6.7
+pyqtgraph>=0.13
+numpy>=1.26
